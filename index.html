@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cost of cars</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Albert+Sans:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+<style>
+  :root { --paper:#e9e1d3; --ink:#1f1d1a; --accent:#d9472b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink);
+         font-family:"Albert Sans", system-ui, sans-serif; overflow-x:clip; }
+  .page-bg { position:fixed; inset:0; z-index:-1; background:var(--paper); transition:background-color 1.2s ease; }
+
+  .intro { min-height:80vh; display:grid; place-items:center; text-align:center; padding:0 16px; }
+  .intro h1 { font-size:clamp(2rem,6vw,4rem); font-weight:400; letter-spacing:-0.03em; margin:0; }
+
+  /* progress bars */
+  .progress { position:fixed; top:0; left:0; right:0; z-index:50; height:28px;
+              padding:10px 16px 0; opacity:0; transition:opacity .3s; pointer-events:none; }
+  .progress.on { opacity:1; pointer-events:auto; }
+  .segments { display:flex; gap:6px; }
+  .seg { position:relative; flex:1; height:4px; padding:0; border:0; cursor:pointer;
+         background:rgba(31,29,26,.15); border-radius:2px; overflow:hidden; }
+  .seg::after { content:""; position:absolute; inset:-8px 0; }
+  .seg .fill { position:absolute; inset:0 auto 0 0; width:0; background:var(--accent); }
+  .seg.current .fill { background:var(--ink); }
+  .seg:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .progress.light .seg { background:rgba(244,239,230,.2); }
+  .progress.light .seg .fill { background:rgba(244,239,230,.55); }
+  .progress.light .seg.current .fill { background:#f4efe6; }
+
+  .memorial-progress { position:fixed; top:10px; left:16px; right:16px; height:6px; z-index:50;
+                       background:rgba(244,239,230,.2); border-radius:2px; overflow:hidden;
+                       opacity:0; transition:opacity .3s; pointer-events:none; }
+  .memorial-progress.on { opacity:1; }
+  .memorial-progress span { position:absolute; inset:0 auto 0 0; width:0; background:#f4efe6; }
+
+  /* animation stories */
+  .story { position:relative; }
+  .stage { position:sticky; top:0; height:100vh; overflow:hidden; display:grid; place-items:center; }
+  .frame { position:relative; aspect-ratio:1920/1080; container-type:size; }
+  .frame[data-fit="fill"] { width:max(100vw, 177.78vh); }
+  .frame[data-fit="fit"]  { width:min(100vw, 177.78vh); }
+  .anim { position:absolute; inset:0; }
+
+  .caption { position:absolute; width:30%; padding:0; opacity:0; z-index:1;
+             transition:opacity .6s ease; pointer-events:none; }
+  .caption:empty { display:none; }
+  .caption.active { opacity:1; transition-delay:.25s; }
+  .story.passed .caption { opacity:0 !important; transition-delay:0s; }
+  .caption p  { font-size:clamp(18px, 2cqw, 30px); line-height:1.5; margin:0; letter-spacing:-0.005em; }
+  .caption em { color:var(--accent); }
+  body.editing .caption.active, body.editing .caption.active * { pointer-events:auto; }
+
+  @media (max-width:700px) {
+    .frame { width:100vw !important; }
+    .caption { position:fixed; left:12px !important; right:12px; top:auto !important;
+               bottom:24px; width:auto !important; padding:14px 16px; }
+    .caption.kept { display:none; }
+  }
+
+  /* memorial quotes */
+  .dark { background:#0e0d0c; color:#f4efe6; }
+  .memorial { width:var(--w, 30%); font-size:var(--fs, 1rem); margin:0; }
+  .memorial p { font-size:1em; line-height:1.45; margin:0 0 .6em; color:rgba(244,239,230,.55); }
+  .memorial p:last-child { margin-bottom:0; }
+  .memorial p.age { font-size:max(1.1rem, .7em); letter-spacing:.02em; margin:1em 0 0; color:#fff; line-height:1; }
+  .memorial mark { background:none; color:#e2553a; font-weight:700; font-style:italic; font-size:1.3em; line-height:1.2; }
+  .memorial mark.warm { color:#fff; font-weight:500; font-style:normal; font-size:1em; line-height:inherit; }
+  @media (max-width:600px) {
+    .memorial { width:100%; font-size:clamp(15px, var(--fs, 1rem), 30px); }
+  }
+
+  .w { opacity:0; filter:blur(3px); display:inline;
+       transition:opacity .6s ease, filter .6s ease; transition-delay:var(--d, 0ms); }
+  .on .w { opacity:1; filter:none; }
+  .memorial.done .w:not(.keep) { opacity:.12; transition:opacity 2.5s ease; transition-delay:0s; }
+
+  /* pinned quotes */
+  .memorial-intro { position:relative; height:200vh; }
+  .intro-stage { position:sticky; top:0; height:100vh; display:grid; place-items:center; padding:0 4vw; }
+  .memorial-intro .memorial { width:var(--w, 52%); font-size:var(--fs, 2.3rem); text-align:center; }
+  .memorial-intro .w { transition-delay:var(--sd, 0ms); }
+  .memorial-intro .w.in { opacity:1; filter:none; }
+  .memorial-intro .w:not(.in) { transition-delay:0s; }
+  .memorial-intro .memorial.faded .w.in:not(.keep) { opacity:.12; transition:opacity 1.8s ease; transition-delay:0s; }
+  .last-quote .memorial { transition:transform 2.5s ease; }
+  .last-quote .memorial.faded .w.in:not(.keep) { opacity:0; transition:opacity 2.5s ease; }
+  .scroll-hint { position:absolute; bottom:2.5vh; left:50%; transform:translateX(-50%); margin:0;
+                 font-size:1.1rem; letter-spacing:.2em; opacity:.85; white-space:nowrap;
+                 transition:opacity .6s ease; pointer-events:none; }
+  .scroll-hint.hide { opacity:0; transition-duration:.2s; }
+
+  /* memorial wall */
+  .memorial-wall { position:relative; }
+  .wall-stage { position:sticky; top:0; height:100vh; overflow:hidden; }
+  .memorial-wall .memorial { position:absolute; transition:opacity .9s ease; }
+  .memorial-wall .memorial.gone { opacity:0; pointer-events:none; }
+  .wall-source { position:fixed; left:16px; bottom:16px; z-index:20; margin:0; max-width:60vw;
+                 font-size:.8rem; letter-spacing:.06em; line-height:1.4;
+                 opacity:0; transition:opacity .5s ease; pointer-events:none; }
+  .wall-source.show { opacity:.85; pointer-events:auto; }
+
+  /* closing */
+  .closing { position:relative; }
+  .closing-stage { position:sticky; top:0; height:100vh; display:grid; place-items:center; padding:0 8vw; }
+  .closing-block { grid-area:1 / 1; width:100%; max-width:40rem; margin:0 auto; font-size:1.35rem; line-height:1.6;
+                   opacity:0; transition:opacity .6s ease; pointer-events:none; }
+  .closing-block.in { opacity:1; }
+  .closing-block.in .w { opacity:1; filter:none; }
+  .closing-block:not(.in) .w { transition-delay:0s; }
+  .closing-block p { margin:0 0 1em; color:rgba(244,239,230,.75); }
+  .closing-block p:last-child { margin-bottom:0; }
+  .closing-block.big { font-size:2.2rem; line-height:1.3; text-align:center; max-width:48rem; }
+  .closing-block.big p { color:#fff; }
+  .closing-block p.emph { color:#e2553a; font-weight:700; font-style:italic; }
+  .closing-block .ask { color:#fff; font-weight:600; }
+  .closing-block ul { margin:1em 0 0; padding:0; list-style:none; }
+  .closing-block li { margin:0 0 .8em; padding-left:1.4em; position:relative; color:#fff; }
+  .closing-block li::before { content:"—"; position:absolute; left:0; color:rgba(244,239,230,.4); }
+
+  @media (prefers-reduced-motion: reduce) { .w { opacity:1; filter:none; transition:none; } }
+</style>
+</head>
+<body>
+
+<header class="intro"><h1>The Cost of Cars</h1></header>
+
+<!--
+<section class="story" data-src="animations/data4.json" data-bg="#f4efe6">
+  <div class="stage">
+    <div class="frame" data-fit="fill">
+      <div class="anim"></div>
+
+        <div class="caption" data-move data-to="92" data-delay=".2" style="right:12%; top:28%; width:36%; text-align:left;">
+        <p>If you live in the United States and don't work from home, your commute might be with a car like 92.4% of the country. 91% of U.S. households own a car, and my family of 5 was one of them. <br> <br>Like most car-owning families, we grew up with traffic at the center of everyday life. <br><br> For my parents, it was hard to even decide to leave the house without thinking about it first.</p>
+      </div>
+
+      <div class="caption" data-move data-to="195" data-delay=".2" style="right:12%; top:38%; width:36%; text-align:left;">
+        <p>I began learning what cars cost when our family's van kept breaking down. Something would need fixing every month, if not every week. <br> <br> Repairs were never cheap, and I hated seeing the stress they caused my parents.</p>
+      </div>
+
+      <div class="caption" data-move data-to="264" data-delay=".2" data-stay="1" style="left:6%; top:8%; width:48%; text-align:left;">
+        <p>But these costs weren't unique to my parents. <br><br> Owning and driving a new car now costs nearly $13,000 a year. If you drive, you've probably felt it: the gas, the insurance, the repair you didn't see coming.</p>
+      </div>
+
+      <div class="caption" data-move data-to="264" data-delay=".2" style="right:4%; bottom:6%; width:48%; text-align:left;">
+        <p>Then there are the costs we don't see on a bill: hours spent sitting instead of moving, and air made worse by the traffic we're all stuck in.</p>
+      </div>
+
+      <div class="caption" data-move data-to="339" data-delay=".2" style="left:6%; top:30%; width:36%; text-align:left;">
+        <p>But we couldn't just give up our car. Without it, we'd be giving up our independence, our ability to get around our own city.</p>
+        <p><br><br>So these costs felt almost impossible to escape. With no way around them, prices kept going up, and it was hard to imagine an alternative.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+-->
+
+<section class="story" data-src="animations/data2.json" data-bg="#f4efe6">
+  <div class="stage">
+    <div class="frame" data-fit="fill">
+      <div class="anim"></div>
+
+      <div class="caption" data-move data-to="111" data-delay=".2" style="left:25%; top:10%;width: 50%; text-align: center;">
+        <p>Cars are expensive. Gas, insurance, maintenance, it seems like everyone is paying a cost. Even cities pay a cost for cars: land.</p>
+        <p><br>It's easy not to think about, but a lot of it is dedicated to cars. <br><br>What does the land around you look like on your drive to work?</p>
+      </div>
+      <div class="caption" data-move data-to="240" data-delay=".7" style="left:50%; top:6%; width:40% ; text-align: left;">
+        <p>Your drive probably starts on the highway, stretching far and wide. If you need it to get to work, giving up your car can feel almost impossible.</p>
+        <p><br>And even when new lanes are added, the traffic always seems to fill them back up.</p>
+      </div>
+      <div class="caption" data-move data-to="317" data-delay=".7" style="left:21%; top:14%;width: 58%; text-align: center;">
+        <p>Wide roads are common. Maybe you have to drive on these to get to the store or the gym. Sometimes the traffic here is nearly as heavy as on the highway.</p>
+        <p><br><br>Along the sidewalks, you might spot a soul or two walking. They probably seem out of place.</p>
+      </div>
+      <div class="caption" data-move data-to="430"  data-delay="1" style="left:23%; top:25%;width: 55%; text-align: center;">
+        <p>And I can almost guarantee you'll pass a parking lot.</p>
+      </div>
+      <div class="caption" data-move data-to="600" data-delay="2" style="right:9%; top:35%;text-align: center;">
+        <p>The U.S. has a lot of parking lots. They're everywhere in this country. <br><br>It might not feel like it when you can't find a space, but there really is more than enough to go around. <br><br> There are about three parking spaces for every car in the U.S. <br><br>And these spaces take up a lot of land.</p>
+      </div>
+      <div class="caption" data-move data-to="600" data-after data-delay="1" style="right:9%; top:40%;text-align: center;">
+        <p>In 2024, it was estimated that parking in the United States takes up between 8,500 and 24,000 square miles. <br><br> The lower bound of that range is about the land area of the U.S. state of Massachusetts.</p>
+      </div>
+       <div class="caption" data-move data-from="780" data-to="847" data-delay="1" style="right:12%; top:40%;text-align: center;">
+        <p>And that doesn't even count the country's parking garages. <br><br> These massive structures are sometimes larger than the buildings they're connected to.<br> <br>It makes you wonder what was on that land before parking lots, wide roads and highways became so common.</p>
+      </div>
+
+      <div class="caption" data-move data-from="1025" data-to="1104" data-delay="1" style="left:15%; bottom:4%; text-align: center;width: 70%;">
+        <p>It might surprise you, but a century ago, many American cities felt like the busiest and densest ones we know today. </p>
+        <p> <br>Land was too valuable to sit empty, waiting for a car. It was where people lived, worked and ate.</p>
+        <p>Many cities lost the history and character they once had, and now look almost indistinguishable from one another.</p>
+      </div>
+      <div class="caption" data-move data-to="1215" data-delay="1" style="left:15%; bottom:4%; text-align: center;width: 70%;">
+        <p>Cities made room for cars, one lane, one lot at a time.</p>
+        <p><br>Today, in many places, the space we've given to cars is larger than the space we've kept for ourselves. And this trade came with the costs we pay now.</p>
+      </div>
+       <div class="caption" data-move data-to="1360" data-delay="1" style="left:5%; top:22%; width:40%;">
+        <p>Whether or not you chose sprawl, it's pretty much everywhere in this country. And its costs keep rising.</p>
+        <p><br>The land given over to roads and parking could have held more homes, more workplaces, more of what we need, and more of all of that could help bring prices down.<br><br> Yet for Americans living paycheck to paycheck, car payments are directly tied to their livelihoods. </p>
+        <p><br>Even if you love driving, you pay for this design. Every driver who'd rather not be on the road is still on it, adding to your traffic, taking your parking spot, and keeping demand, and prices, high.</p>
+  </div>
+
+      <div class="caption" data-move data-to="1362" data-delay="1" style="left:10%; top:42%;">
+        <p>But the highest price of all isn't paid in money.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<section class="story" data-src="animations/data5.json" data-bg="#0e0d0c" style="color:#f4efe6;">
+  <div class="stage">
+    <div class="frame" data-fit="fill">
+      <div class="anim"></div>
+
+      <div class="caption" data-move data-to="64" style="left:50%; top:50%; transform:translate(-50%, -50%); width:55%; text-align:center;">
+        <p>Last year, millions of Americans were injured in traffic crashes. <br> <br> And an estimated 36,640 lost their lives.</p>
+      </div>
+       <div class="caption" data-move data-to="64" data-stay="2" data-after data-delay=".5" style="left:10%; top:20%; width:40% ; text-align: left;">
+        <p>Traffic deaths occur every day in the United States, spread across thousands of roads. We often see these deaths as isolated tragedies rather than as part of a much larger loss.</p>
+      </div>
+      <div class="caption" data-move data-to="64" data-stay="1" data-after data-delay=".5" style="left:30%; top:42%; width:40% ; text-align: left;">
+        <p>Together, the loss of life on our roads is roughly the same as a full Boeing 737 crashing every other day.</p>
+      </div>
+        <div class="caption" data-move data-to="64" data-after data-delay=".5" style="left:50%; top:60%; width:40% ; text-align: left;">
+        <p>If that happened in the air, every flight in the country would be grounded. On the road, we keep driving.</p>
+      </div>
+      <div class="caption" data-move data-to="150" data-after style="left:250px; top:35%; width:30% ; text-align: left;">
+        <p>If traffic deaths were a disease, we would call it an epidemic.<br><br> It strikes the young and the old, in every state, and much of it is preventable. <br><br>But like any epidemic, it doesn't strike everywhere equally.</p>
+      </div>
+
+      <div class="caption" data-move data-from="270" data-to="321" data-after style="left:250px; top:30%; width:30% ; text-align: left;">
+        <p>When American cities want to make their streets safer, they look to New York. It was the first in the country to commit to Vision Zero, a promise that traffic deaths are preventable and that the only acceptable number is zero.</p>
+        <p><br><br>A decade and more than a thousand redesigned streets later, 2025 was the safest year the city has ever recorded.</p>
+        <p><br><br>But 205 people still left home and never came back.</p>
+      </div>
+      <div class="caption" data-move data-to="488" data-delay=".2" style="right:200px; top:25%; width:28% ; text-align: left;">
+        <p>Like many Americans, I grew desensitized to the crashes that appeared on the news every day. It's easy to accept them as a grim but inevitable part of daily life. <br><br> But can you imagine losing your life on the way to the store, or on your way to see someone you love? Or worse, can you imagine losing someone you love?</p>
+        <p><br><br>This is the shared reality of many in the U.S. But we rarely hear their stories.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="memorial-intro dark">
+  <div class="intro-stage">
+     <article class="memorial" style="--w:60%; --fs:1.8rem;line-height: 1.8; text-align:right; position:absolute; right:4vw; bottom:8vh;">
+      <p>[M] was the most devoted husband to me and the most loving ‘Dada’ to our two children.</p>
+      <p data-step="2">We had walked and rode our bikes on this trail numerous times. I had our one and four-year-old in our bike trailer, and [M] rode just ahead to guide us as we approached the trail crossing.</p>
+      <p data-step="3">He pushed the walk button and carefully entered the crosswalk when <br><mark>a speeding driver ran the red light and struck him in front of all of us.</mark></p>
+      <p data-step="4"><mark class="warm">Our lives were shattered in an instant. But no one can take his love away.</mark></p>
+      <p class="age" data-step="4">Age 40</p>
+    </article>
+    <p class="scroll-hint">Keep scrolling to read</p>
+  </div>
+</section>
+
+<section class="memorial-intro dark">
+  <div class="intro-stage">
+    <article class="memorial" style="--fs:1.7rem; --w:60%;line-height: 1.8; text-align:left; position:absolute; left:4vw; bottom:8vh;">
+      <p>A parent’s worst nightmare begins with a phone call. My son had been in a car crash. He was fighting for his life. I spent the next few hours hugging my stomach. Pleading with God. Gulping down a scream that might never end.</p>
+      <p data-step="2">‘I’m sorry,’ are the words you don’t want to hear from the trauma surgeon. It’s easier to fall to the floor and feel the cool of it on your cheek than to face what comes next.</p>
+      <p data-step="3">... My only son [R], the younger of my two children, the protective mama’s boy who shared my birthday, was dead. <mark>He died as the result of a single-car crash involving a teen driver.</mark></p>
+      <p data-step="4"><mark class="warm">I can still hear [R]’s goodbye to me on his way out the door. It was always, ‘I love you, Mom!’</mark></p>
+      <p class="age" data-step="4">Age 19</p>
+    </article>
+  </div>
+</section>
+
+<section class="memorial-intro dark">
+  <div class="intro-stage">
+    <article class="memorial" style="--fs:1.7rem; --w:40%;line-height: 1.8; text-align:left; position:absolute; right:20vw; bottom:20vh;">
+      <p>My brother was full of life, hardworking, and loved by so many. He had a way of making his presence known, especially with his daily phone calls just to bug me.</p>
+      <p data-step="2"><mark class="warm">I used to laugh and wonder what he wanted now, but those are the very calls I would give anything to receive again.</mark></p>
+      <p data-step="3">On October 23rd, our lives changed forever when my brother was <mark>tragically killed after being struck by two vehicles while attempting to cross the street. </mark> </p>
+      <p class="age" data-step="3">Age 39</p>
+    </article>
+  </div>
+</section>
+
+<section class="memorial-intro dark">
+  <div class="intro-stage">
+    <article class="memorial" style="--fs:1.7rem; --w:40%;line-height: 1.8; text-align:left; position:absolute; left:20vw; bottom:40vh;">
+      <p>What I loved most about my daughter was her genuine and caring spirit. She loved life and had love in her heart for those in need.</p>
+      <p data-step="2">... A vivid memory of mine is the day before my daughter’s death. She FaceTimed me on Thanksgiving morning and she looked radiant. Her smile was infectious. She was so happy at that point in her life because she was in love.</p>
+      <p data-step="3"><mark class="warm">I will forever remember her face as I saw it that morning because it was the last time I saw her alive.</mark> </p>
+      <p class="age" data-step="3">Age 32</p>
+    </article>
+  </div>
+</section>
+
+<section class="memorial-wall dark one-screen">
+
+  <p class="wall-source">Stories shared by loved ones of victims with Families for Safe Streets.</p>
+
+  <div class="wall-stage">
+
+  <article class="memorial" style="--fs:1.6rem; --w:50%;justify-self:start; margin-left:4vw;">
+    <p>My father was a very kind and awesome father and friend to all. He changed the lives of so many people, more than just his family. His life was dedicated to cycling, racing, health, and helping others.</p>
+    <p>Unfortunately, <mark>a young man was distracted and took my father's life.</mark></p>
+    <p>It was a simple but also confusing situation. <mark class="warm">My father did everything right while riding his bike, but someone's decision caused his life to be tragically taken from him.</mark></p>
+    <p class="age">Age 53</p>
+  </article>
+
+    <article class="memorial">
+    <p>The thing I loved most about my husband was his ability to find the bright side to everything no matter how difficult.</p>
+  <p>I wasn't on the motorcycle with him that evening but in a way I was injured too because I'm legally blind and without him now my world has become even smaller than what it already was... </p>
+  <p> <mark>When the other driver made their decision to speed up and try to beat his motorcycle,</mark> <br></p>
+  <p><mark class="warm">not only did they take my spouse, they took my independence too.</mark></p>
+  <p class="age">Age 54</p>
+  </article>
+
+  <article class="memorial">
+    <p><mark class="warm">[H] was my little sister and the most important person in my life.</mark></p>
+    <p>...she was the roller skate girl. Punk rock played in her headphones as she weaved through the streets. She adored Vonnegut, Oliver, Plath, and Dickinson. She was a sawyer with a commitment to her Mother Earth.</p>
+    <p><mark>Her only crime, was biking home.</mark></p>
+    <p class="age">Age 26</p>
+  </article>
+
+  <article class="memorial" data-x="4" data-y="10" style="--fs:2.5rem; --w:50%;">
+  <p>...In the hospital waiting room with my family I prayed for a miracle. My 21-year-old son had been <mark>hit by a speeding driver as he tried to cross the street</mark>.</p>
+    <p>Doctors told our family that [P] didn’t make it. <mark class="warm">I kissed and hugged his lifeless body and left the hospital with blood on my face and clothes.</mark> </p>
+    <p>[P]'s kind, gentle spirit guided him to serve our community for most of his young life.</p>
+    <p class="age">Age 21</p>
+  </article>
+
+  <article class="memorial" style="--fs:1.6rem; --w:40%;">
+  <p>[K], the love of my life, was taken when he went out for a morning bike ride. <mark>He was hit from behind by a drunk driver and left to die in the road</mark>.</p>
+    <p>My life has been forever changed- [K] had such a passion for life and cycling was his "thing".</p>
+    <p><mark class="warm"> My bike sits in the garage and I've been unable to ride since that day. </mark></p>
+    <p class="age">Age 56</p>
+</article>
+
+  <article class="memorial">
+    <p>One of the last things we talked about, while I was driving into the mountains for a hike, was where Mom can get a pair of glasses that have no prescription. “What for?” I asked. “To protect my eyes,” she said. She was always careful, from her amount of sleep to the amount of sugar to the amount of exercise.</p>
+    <p><mark>She was no match for trucks that were so tall they obscured pedestrians from the front view</mark>.</p>
+    <p><mark class="warm">The last words I heard from Mom were, “I love you all!” in sing-songy English with her Chinese accent, followed by our bye’s. If we didn’t hang up first, Mom might continue saying bye indefinitely.</mark> If the driver chose a sedan instead, Mom might still be here. </p>
+    <p class="age">Age 73</p>
+  </article>
+
+    <article class="memorial">
+    <p>My brother [J] was <mark>hit and killed by a left-turning driver on a street where there was no stop sign, traffic light, or bike lane.</mark></p>
+    <p>[J] was a kindhearted and beloved sibling, friend, and cycling community member... More than anything, [J] loved his friends and family. It was surreal, and it’s been surreal ever since.</p>
+    <p><mark class="warm">A part of me is gone, and I don’t know how to replace that. </mark></p>
+    <p class="age">Age 49</p>
+  </article>
+
+  <article class="memorial">
+    <p>[K] was <mark>hit by a speeding driver while crossing Main Street</mark> in a group of five friends.</p>
+    <p><mark class="warm">She loved nothing more than riding her bike and feeling the wind in her blond curls.</mark></p>
+    <p class="age">Age 32</p>
+  </article>
+
+  <article class="memorial">
+    <p>He was an easy child, born on Sunday, full of grace. Things just always seemed to come easy for him, school, friends, sports, music. He was quick to laugh, joke, hug, and had a “can do” attitude. [C] was our joy and our light.</p>
+    <p>The tunnel to grief and suffering is swift and continues. <br> <mark>If only we’d called him; if only they’d gone to the grocery store instead.</mark></p>
+    <p><mark class="warm">Who am I if not [C]'s mother? Who is our family without him?</mark></p>
+    <p class="age">Age 27</p>
+  </article>
+
+  <article class="memorial">
+    <p>[L] was born in 1968 and <mark>tragically killed</mark> two days before Christmas.</p>
+    <p>She was a huge fan of self-improvement and being the best person she could be, health-wise, spiritually and socially. I didn't expect so many people to come forward and say what a huge part she had played ensuring that their fullest potential was both achieved and recognized.</p>
+    <p><mark class="warm">My biggest regret is that I don't think she was told often enough how good of a person she was; following her senseless loss days would be a little less bright and nights a little more cold.</mark></p>
+    <p class="age">Age 53</p>
+  </article>
+
+  <article class="memorial">
+    <p><mark>On May 1st, [A] was run over by a truck taking a right turn.</mark> He was bringing home groceries for our family with his bike. Losing the love of my life and the father to our two amazing children was devastating.</p>
+    <p><mark class="warm">My favorite quote from [A] is: Life is forever beautiful! He truly believed that and lived his life accordingly.</mark> Everything was an adventure, regardless how mundane a place, he would explore it with child like wonder.</p>
+    <p class="age">Age 39</p>
+  </article>
+
+ <article class="memorial">
+    <p>It was supposed to be a normal July 4th. Maybe we’d ride bikes, grill burgers, watch fireworks. Instead I watched doctors and nurses futilely try to save my husband’s life.</p>
+    <p>[C] had gone on a typical early morning ride to beat the summer heat, avoid traffic and return home early. Less than 3 minutes after leaving our home, <mark>he was struck from behind by a hit and run driver.</mark></p>
+    <p>[C] was my high school sweetheart, spouse of 41 years, my best friend. He always looked for the good in others. <mark class="warm">His laugh filled a room, his enthusiasm contagious, his hugs unforgettable. He is missed more than words can describe.</mark></p>
+
+    <p class="age">Age 64</p>
+  </article>
+
+  <article class="memorial">
+    <p>My son [K] was energetic, funny, and creative. [K]’s laughter was contagious and his energy could fill a room. It was like living with a supernova.</p>
+    <p>He built his first electric circuit at the age of 5 and was always thinking about how electrical things were connected and powered. He was looking forward to studying computer networking and had a dream of one day working for Google.</p>
+    <p>This dream was destroyed and my life was shattered when [K] was <mark>hit and killed by a speeding tow truck driver driving in an unprotected bike lane</mark> where [K] had stepped to get away from a puddle.</p>
+    <p><mark class="warm">I miss [K] every minute of everyday. </mark></p>
+    <p class="age">Age 18</p>
+  </article>
+
+  <article class="memorial">
+    <p>Our [M] was headed to her beloved Nana's house to decorate the Christmas tree when their car was <mark>struck by a speeding, unlicensed driver who lost control.</mark></p>
+    <p>I've helped to raise [M], my 7-year-old niece, since she was 5 months old. Her death doesn't seem real. She was her Nana's whole world. Together, our family cherished this child.</p>
+    <p><mark class="warm">[M] should be sharing holiday stories with friends elementary school, but instead, her teachers are telling her friends they'll never see her again.</mark></p>
+    <p class="age">Age 7</p>
+  </article>
+
+   <article class="memorial">
+    <p>On June 29, my younger brother, [D] was killed. Just ten days after celebrating his 22nd birthday, he was cycling along the shoulder of a county road. In a devastating moment, <mark>he was struck from behind by a reckless driver</mark>, a senseless act that took away a vibrant soul.</p>
+    <p>He was filled with dreams and aspirations, with his whole life ahead of him. The depth of our loss is immeasurable, and we are left grappling with the reality that his death was preventable— a tragic consequence of negligence.</p>
+    <p>[D]’s spirit and passion for life will forever remain in our hearts. We miss him deeply, and his legacy will never fade from those who had the privilege of knowing him.</p>
+    <p> <mark class="warm">Keep on cycling, [D]. We love you so much.</mark></p>
+    <p class="age">Age 22</p>
+  </article>
+
+  <article class="memorial">
+    <p>My husband was biking to the movies when a wrong-way driver <mark>crossed into his bike lane and hit him head on.</mark></p>
+    <p>I found out the next morning. I got our 15-month-old son from his crib and told him his father was never coming home again. He couldn’t understand this was now his reality.</p>
+    <p>[M] exuded passion. He made you want to say yes. He got way too excited about his favorite fruit -- pears. He’d often laugh so hard he’d cry. He felt like home.</p>
+    <p>Our son will know [M] through pictures and stories, but no memories of his own. He asks, “Did Daddy want to see me grow up?” Your Daddy would have done anything to see you grow up. He loves you beyond words. He’s so proud of you and always will be.</p>
+    <p><mark class="warm">[M], our memories of you and the echoes of your laughter are with us daily. The hole in our hearts is forever. </mark></p>
+    <p class="age">Age 42</p>
+  </article>
+   </div>
+</section>
+
+<section class="memorial-intro last-quote dark" data-linger="1">
+  <div class="intro-stage">
+    <article class="memorial" style="--w:55%; --fs:1.5rem; line-height:1.7; text-align:center;">
+      <p>[A] was <mark>killed by a van driver as she rode her bike in a crosswalk just blocks from our home.</mark></p>
+      <p>Then our only child, she was a new kindergartener, eager to learn, full of friends and discoveries.</p>
+      <p>[A] was joy and light; she was loving, curious, adventuresome, smart, funny, and thoughtful. She wanted to be a "rock scientist" and a mom.</p>
+      <p data-step="2">We continue to share her story and advocate for Vision Zero and policies that reduce car dependency. <br><br><mark class="warm">We refuse to accept that the only change is the end of our daughter’s life.</mark></p>
+      <p class="age" data-step="2">Age 5</p>
+    </article>
+  </div>
+</section>
+
+<section class="closing dark">
+
+  <div class="closing-block big">
+    <p>We've talked about what all of this costs: the land, the money, the hours spent in traffic.</p>
+    <p>But those aren't the costs that should move us.</p>
+  </div>
+
+  <div class="closing-block big">
+    <p>The stories you just read are the real cost. The lives lost. The families left behind.</p>
+    <p class="emph">No one should have their life cut short by something so preventable.</p>
+  </div>
+
+  <div class="closing-block big">
+    <p>This isn't about being anti-car.</p>
+    <p>It's about being for safety.</p>
+  </div>
+
+  <div class="closing-block">
+    <p>If you drive, you may already feel these costs. And if your livelihood depends on having a car, it can seem like there's no way out.</p>
+    <p class="ask">So what can actually be done?</p>
+  </div>
+
+  <div class="closing-block">
+    <p>Transportation projects are happening all the time, across the country and in your own city. When you hear about one, ask:</p>
+    <p class="ask">Who is this project for? And who benefits from it?</p>
+    <p>Some projects make streets safer for everyone who uses them. But the largest and most expensive are usually built around one thing: moving more cars.</p>
+  </div>
+
+  <div class="closing-block">
+    <p>Those projects reflect a priority, and it isn't always families or their safety. New lanes rarely fix traffic for long. Meanwhile, our streets grow harder to live on, the costs keep climbing, and families keep losing the people they love.</p>
+  </div>
+
+  <div class="closing-block">
+    <p>So the next time your city proposes a project like this, ask yourself:</p>
+    <ul>
+      <li>Is it really necessary?</li>
+      <li>Will it actually reduce traffic and make your life easier?</li>
+      <li>Will it ease one stress, only to add to all the others?</li>
+      <li>Will it save lives, or put more of them at risk?</li>
+    </ul>
+  </div>
+
+  <div class="closing-block big">
+    <p>Not just for your commute.</p>
+    <p>For your community, your neighbors, and the people you love.</p>
+  </div>
+
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+<script>
+  // animation stories
+  const REVERSE_SPEED = 1.5;
+  const SCROLL_PER_SECTION = 300;   // vh of scrolling per caption
+
+  document.querySelectorAll('.story').forEach(story => {
+    const animBox  = story.querySelector('.anim');
+    const captions = [...story.querySelectorAll('.caption')];
+    const N        = captions.length;
+    const reduce   = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const vh = () => innerHeight / 100;
+
+    const lengths = captions.map(c => +(c.dataset.scroll || SCROLL_PER_SECTION));
+    const starts  = lengths.map((_, i) => lengths.slice(0, i).reduce((a, b) => a + b, 0));
+    const total   = lengths.reduce((a, b) => a + b, 0);
+    story.style.height = (total + 100) + 'vh';
+
+    const bar = document.createElement('nav');
+    bar.className = 'progress'; bar.dataset.generated = '';
+    bar.innerHTML = '<div class="segments"></div>';
+    document.body.appendChild(bar);
+    const hex = (story.dataset.bg || '').replace('#', '');
+    if (hex.length === 6 && parseInt(hex.slice(0, 2), 16) * .3 + parseInt(hex.slice(2, 4), 16) * .59
+                          + parseInt(hex.slice(4, 6), 16) * .11 < 100) bar.classList.add('light');
+    const segs = captions.map((c, i) => {
+      const t = document.createElement('button');
+      t.className = 'seg'; t.style.flexGrow = lengths[i];
+      t.innerHTML = '<span class="fill"></span>';
+      t.setAttribute('aria-label', 'Go to section ' + (i + 1));
+      t.onclick = () => scrollTo({ top: story.offsetTop + starts[i] * vh() + 2, behavior: 'smooth' });
+      bar.querySelector('.segments').appendChild(t);
+      return t;
+    });
+
+    const anim = lottie.loadAnimation({
+      container: animBox, renderer: 'svg', loop: false, autoplay: false, path: story.dataset.src
+    });
+
+    let ranges = [], active = -1, frameNow = 0, raf = 0;
+    const scrolled = () => -story.getBoundingClientRect().top / vh();
+
+    function paintBars() {
+      const y = scrolled();
+      segs.forEach((t, n) => {
+        t.firstChild.style.width = Math.min(100, Math.max(0, (y - starts[n]) / lengths[n] * 100)) + '%';
+      });
+    }
+
+    function play(from, to, speed = 1) {
+      cancelAnimationFrame(raf);
+      const dir = to >= from ? 1 : -1, t0 = performance.now();
+      function tick(now) {
+        let f = from + dir * ((now - t0) / 1000) * anim.frameRate * speed;
+        const done = dir > 0 ? f >= to : f <= to;
+        if (done) f = to;
+        anim.goToAndStop(f, true);
+        frameNow = f;
+        paintBars();
+        if (!done) raf = requestAnimationFrame(tick);
+      }
+      anim.resetSegments(true);
+      anim.goToAndStop(from, true);
+      raf = requestAnimationFrame(tick);
+    }
+
+    function show(frame) {
+      cancelAnimationFrame(raf); anim.resetSegments(true); anim.goToAndStop(frame, true);
+      frameNow = frame; paintBars();
+    }
+
+    anim.addEventListener('DOMLoaded', () => {
+      let prevEnd = 0;
+      ranges = captions.map(c => {
+        const from = c.dataset.from !== undefined ? +c.dataset.from : prevEnd;
+        const to   = c.dataset.to   !== undefined ? +c.dataset.to   : anim.totalFrames - 1;
+        prevEnd = to;
+        return [from, to];
+      });
+      show(0);
+      update();
+    });
+
+    function sectionAt() {
+      const y = scrolled();
+      if (y < -35) return -1;
+      let i = 0;
+      while (i < N - 1 && y >= starts[i + 1]) i++;
+      return i;
+    }
+
+    function update() {
+      const y = scrolled(), r = story.getBoundingClientRect();
+      paintBars();
+      bar.classList.toggle('on', y >= -35 && r.bottom > innerHeight * 0.5);
+      story.classList.toggle('passed', r.bottom < innerHeight * 0.3);
+      if (!ranges.length) return;
+
+      const i = sectionAt();
+      if (i === active) return;
+      const prev = active;
+      active = i;
+
+      captions.forEach((c, n) => {
+        const stay = +(c.dataset.stay || 0);
+        const on = i >= 0 && (n === i || (n < i && i <= n + stay));
+        if (on && n === i && !c.classList.contains('active')) {
+          let wait = 0.25;
+          if (i > prev && !reduce) {
+            if (c.hasAttribute('data-after')) wait = Math.abs(ranges[n][1] - ranges[n][0]) / anim.frameRate;
+            wait += +(c.dataset.delay || 0);
+          }
+          c.style.transitionDelay = wait + 's';
+        }
+        if (!on) c.style.transitionDelay = '';
+        c.classList.toggle('active', on);
+        c.classList.toggle('kept', on && n !== i);
+      });
+      segs.forEach((t, n) => t.classList.toggle('current', n === i));
+
+      const cur = Math.round(frameNow);
+      if (i < prev) {
+        const target = i < 0 ? 0 : ranges[i][1];
+        if (reduce || cur === target) return show(target);
+        return play(frameNow, target, REVERSE_SPEED);
+      }
+      if (i < 0) return show(0);
+      const [from, to] = ranges[i];
+      if (reduce || from === to) return show(to);
+      const start = (i === prev + 1 && cur >= Math.min(from, to) - 1 && cur <= to) ? cur : from;
+      if (start !== cur) show(start);
+      play(start === cur ? frameNow : start, to);
+    }
+
+    let ticking = false;
+    addEventListener('scroll', () => {
+      if (!ticking) { ticking = true; requestAnimationFrame(() => { ticking = false; update(); }); }
+    }, { passive: true });
+    addEventListener('resize', update);
+  });
+</script>
+<script>
+(function () {
+  const SEED  = 7;
+  const WIDTH = [16, 60];       // card width range, %
+  const SIZE  = [1.2, 3.4];     // text size range, rem
+
+  const WORD_MS = 80;
+  const HOLD    = 2600;
+
+  const INTRO_STEP    = 120;    // vh of scrolling per step
+  const INTRO_WORD_MS = 75;
+  const READ_MS       = 1500;
+
+  const PER_SCREEN = 3;
+  const WALL_STEP  = 120;       // vh of scrolling per new quote
+  const SWAP_DELAY = 600;
+  const CARD_GAP   = 450;
+  const GAP_X = 2.5, GAP_Y = 4, EDGE_X = 4, EDGE_Y = 9;
+  const TRIES = 16, MIN_SCALE = 0.85;
+
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lastInput = -1e9;
+  ['wheel', 'touchmove', 'keydown'].forEach(t => addEventListener(t, () => { lastInput = performance.now(); }, { passive: true }));
+
+  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const rand = rng(SEED);
+
+  // random size and width for every card that doesn't set its own
+  const cards = document.querySelectorAll('.memorial');
+  cards.forEach(c => {
+    c.dataset.origStyle = c.getAttribute('style') || '';
+    const r = [rand(), rand(), rand(), rand(), rand()];
+    const size  = SIZE[0] + Math.pow(r[1], 2.6) * (SIZE[1] - SIZE[0]);
+    const width = WIDTH[0] + (0.5 * r[0] + 0.5 * (size - SIZE[0]) / (SIZE[1] - SIZE[0])) * (WIDTH[1] - WIDTH[0]);
+    if (!c.style.getPropertyValue('--w'))  c.style.setProperty('--w',  width.toFixed(1) + '%');
+    if (!c.style.getPropertyValue('--fs')) c.style.setProperty('--fs', size.toFixed(2) + 'rem');
+  });
+
+  function splitWords(el, gap) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), texts = [];
+    while (walker.nextNode()) if (walker.currentNode.textContent.trim()) texts.push(walker.currentNode);
+    texts.forEach(t => {
+      const frag = document.createDocumentFragment();
+      t.textContent.split(/(\s+)/).forEach(part => {
+        if (!part) return;
+        if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(part)); return; }
+        const s = document.createElement('span'); s.className = 'w'; s.textContent = part;
+        frag.appendChild(s);
+      });
+      t.replaceWith(frag);
+    });
+    const words = [...el.querySelectorAll('.w')];
+    words.forEach((w, i) => {
+      w.style.setProperty('--d', i * gap + 'ms');
+      if (w.closest('mark.warm')) w.classList.add('keep');
+    });
+    el.dataset.total = words.length * gap + 600;
+  }
+  cards.forEach(c => splitWords(c, WORD_MS));
+  window.splitWords = splitWords;
+
+  // pinned quotes: one step per scroll, a fast scroll can't skip a step
+  document.querySelectorAll('.memorial-intro').forEach(sec => {
+    const card = sec.querySelector('.memorial');
+    if (!card) return;
+    let hint = sec.querySelector('.scroll-hint');
+    if (!hint) {
+      hint = document.createElement('p'); hint.className = 'scroll-hint'; hint.textContent = 'Continue scrolling';
+      hint.dataset.generated = '';
+      sec.querySelector('.intro-stage').appendChild(hint);
+    }
+    hint.classList.add('hide');
+
+    const words = [...card.querySelectorAll('.w')];
+    const stepOf = w => { const s = w.closest('[data-step]'); return s ? +s.dataset.step : 1; };
+    const textSteps = Math.max(...words.map(stepOf));
+    const fadeStep = card.querySelector('mark.warm') ? textSteps + 1 : 0;
+    const steps = Math.max(textSteps, fadeStep);
+    const count = {};
+    words.forEach(w => { const k = stepOf(w); count[k] = (count[k] || 0) + 1;
+      w.style.setProperty('--sd', (count[k] - 1) * INTRO_WORD_MS + 'ms'); });
+    const linger = +(sec.dataset.linger || 0);
+    sec.style.height = `calc(100vh + ${(steps + linger) * INTRO_STEP}vh)`;
+
+    const stepMs = k => k === fadeStep ? 1800
+      : Math.max(0, ...words.filter(w => stepOf(w) === k).map(w => parseFloat(w.style.getPropertyValue('--sd')) || 0)) + 600;
+    const firstQuote = sec === document.querySelector('.memorial-intro');
+    let last = -1, reached = 0, readyAt = 0, hintTimer = 0;
+
+    function update() {
+      const top = sec.getBoundingClientRect().top;
+      const stepPx = innerHeight * INTRO_STEP / 100;
+      let raw = top > innerHeight * 0.6 ? 0 : Math.floor(Math.max(0, -top) / stepPx) + 1;
+      if (!reduce && performance.now() - lastInput < 1000 && raw > reached && reached < steps + 1 && top < innerHeight) {
+        const allowed = performance.now() < readyAt ? reached : reached + 1;
+        if (raw > allowed) {
+          raw = Math.max(allowed, 0);
+          scrollTo({ top: sec.offsetTop + Math.max(0, raw - 1) * stepPx + stepPx * 0.4, behavior: 'instant' });
+        }
+      }
+      if (raw > reached) { reached = raw; readyAt = performance.now() + stepMs(raw) + READ_MS; }
+      const n = Math.min(steps, raw);
+      if (n === last) return;
+      last = n;
+      words.forEach(w => w.classList.toggle('in', stepOf(w) <= n));
+      card.classList.toggle('faded', fadeStep > 0 && n >= fadeStep);
+
+      if (sec.classList.contains('last-quote')) {      // the warm line moves to the middle
+        const warm = card.querySelector('mark.warm');
+        card.style.transform = '';
+        if (warm && fadeStep > 0 && n >= fadeStep) {
+          const c = card.getBoundingClientRect(), r = warm.getBoundingClientRect();
+          card.style.transform = `translateY(${Math.round(c.top + c.height / 2 - (r.top + r.height / 2))}px)`;
+        }
+      }
+
+      clearTimeout(hintTimer);
+      hint.classList.add('hide');
+      if (n === steps || (n === 1 && firstQuote))
+        hintTimer = setTimeout(() => hint.classList.remove('hide'), stepMs(n) + READ_MS);
+    }
+    addEventListener('scroll', update, { passive: true });
+    addEventListener('resize', () => { last = -1; update(); });
+    update();
+  });
+
+  // memorial wall: pinned, one new quote per scroll, the oldest leaves
+  document.querySelectorAll('.memorial-wall').forEach(wall => {
+    const list = [...(wall.querySelector('.wall-stage') || wall).querySelectorAll('.memorial')];
+    const visible = new Set(), timers = new Map();
+    let shown = null, bumps = [];
+    const clear = c => { (timers.get(c) || []).forEach(clearTimeout); timers.set(c, []); };
+    const later = (c, fn, ms) => timers.get(c).push(setTimeout(fn, ms));
+
+    function show(c, wait) {
+      clear(c);
+      later(c, () => {
+        c.classList.remove('gone'); c.classList.add('on');
+        const hold = Math.max(HOLD, c.querySelectorAll('.w').length * 150);
+        if (c.querySelector('mark.warm')) later(c, () => c.classList.add('done'), +c.dataset.total + hold);
+      }, wait);
+    }
+    function hide(c) {
+      clear(c);
+      c.classList.add('gone');
+      later(c, () => c.classList.remove('on', 'done'), 900);
+    }
+
+    function arrange() {
+      const W = innerWidth, H = innerHeight;
+      const ex = W * EDGE_X / 100, ey = H * EDGE_Y / 100;
+      const gx = W * GAP_X / 100, gy = H * GAP_Y / 100;
+      const pick = rng(SEED * 17 + 3);
+      const placed = []; bumps = [];
+      list.forEach((c, i) => {
+        const w = Math.min(W - 2 * ex, (W - 2 * ex) * parseFloat(c.style.getPropertyValue('--w')) / 100);
+        c.style.width = w + 'px';
+        const first = Math.max(0, i - PER_SCREEN + 1);
+        const others = placed.slice(first);
+        let best = null, bestHit = Infinity, h = 0;
+        // shrink a quote that doesn't fit (always, if it's taller than the screen)
+        for (let scale = 1; scale >= 0.399 && bestHit > 0; scale -= 0.1) {
+          c.style.fontSize = scale < 1 ? `calc(var(--fs) * ${scale.toFixed(1)})` : '';
+          h = c.offsetHeight;
+          if (h > H - 2 * ey && scale > 0.45) continue;
+          best = null; bestHit = Infinity;
+          for (let k = 0; k < TRIES * 8 && bestHit > 0; k++) {
+            const t = { x: c.dataset.x !== undefined ? W * c.dataset.x / 100 : ex + pick() * Math.max(0, W - 2 * ex - w),
+                        y: c.dataset.y !== undefined ? H * c.dataset.y / 100 : ey + pick() * Math.max(0, H - 2 * ey - h) };
+            const hit = others.reduce((a, r) => a + Math.max(0, Math.min(t.x + w + gx, r.x + r.w + gx) - Math.max(t.x, r.x))
+                                                 * Math.max(0, Math.min(t.y + h + gy, r.y + r.h + gy) - Math.max(t.y, r.y)), 0);
+            if (hit < bestHit) { bestHit = hit; best = t; }
+          }
+          if (scale <= MIN_SCALE + 0.001) break;
+        }
+        c.style.left = best.x + 'px'; c.style.top = best.y + 'px';
+        placed.push({ x: best.x, y: best.y, w, h });
+        // still overlapping: the older quote leaves when this one arrives
+        bumps[i] = others.map((r, k) => k + first).filter(j => {
+          const r = placed[j];
+          return best.x < r.x + r.w + gx && best.x + w + gx > r.x && best.y < r.y + r.h + gy && best.y + h + gy > r.y; });
+      });
+      wall.style.height = `calc(100vh + ${list.length * WALL_STEP}vh)`;
+      list.forEach(c => { clear(c); c.classList.add('gone'); c.classList.remove('on', 'done'); });
+      visible.clear(); shown = null; update();
+    }
+
+    function update() {
+      const r = wall.getBoundingClientRect();
+      const stepPx = innerHeight * WALL_STEP / 100;
+      const n = (r.top > innerHeight * 0.15 || r.bottom < innerHeight * 0.4) ? -1
+              : Math.min(list.length - 1, Math.floor(Math.max(0, -r.top) / stepPx));
+      if (n === shown) return;
+      shown = n;
+      const want = new Set();
+      if (n >= 0) for (let i = Math.max(0, n - PER_SCREEN + 1); i <= n; i++) want.add(i);
+      want.forEach(i => (bumps[i] || []).forEach(j => want.delete(j)));
+      let gone = false, k = 0;
+      [...visible].forEach(i => { if (!want.has(i)) { hide(list[i]); visible.delete(i); gone = true; } });
+      want.forEach(i => { if (!visible.has(i)) { show(list[i], (gone ? SWAP_DELAY : 0) + k++ * CARD_GAP); visible.add(i); } });
+    }
+
+    addEventListener('scroll', update, { passive: true });
+    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(arrange, 150); });
+    if (document.fonts) document.fonts.ready.then(arrange);
+    arrange();
+  });
+
+  // source line shows during the memorial
+  const src = document.querySelector('.wall-source');
+  if (src) {
+    const seen = new Set();
+    const watch = new IntersectionObserver(es => {
+      es.forEach(e => e.isIntersecting ? seen.add(e.target) : seen.delete(e.target));
+      src.classList.toggle('show', seen.size > 0);
+    });
+    document.querySelectorAll('.memorial-intro, .memorial-wall').forEach(el => watch.observe(el));
+  }
+
+  // white progress bar across the wall
+  const wall = document.querySelector('.memorial-wall');
+  if (wall) {
+    const bar = document.createElement('div');
+    bar.className = 'memorial-progress'; bar.dataset.generated = '';
+    bar.innerHTML = '<span></span>';
+    document.body.appendChild(bar);
+    const paint = () => {
+      const r = wall.getBoundingClientRect();
+      const p = -r.top / Math.max(1, r.height - innerHeight);
+      bar.classList.toggle('on', p >= 0 && p <= 1);
+      bar.firstChild.style.width = Math.min(100, Math.max(0, p * 100)) + '%';
+    };
+    addEventListener('scroll', paint, { passive: true });
+    addEventListener('resize', paint);
+    paint();
+  }
+
+  // refresh returns to the same section and the same point inside it
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  const parts = () => [...document.body.children].filter(el => el.offsetHeight > 0 && el.tagName !== 'SCRIPT');
+  addEventListener('pagehide', () => {
+    try {
+      const list = parts();
+      const i = list.findIndex(el => el.offsetTop + el.offsetHeight > scrollY);
+      const el = list[i];
+      sessionStorage.setItem('spot', JSON.stringify(el ? { i, f: (scrollY - el.offsetTop) / el.offsetHeight } : { y: scrollY }));
+    } catch (e) {}
+  });
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => requestAnimationFrame(() => {
+    try {
+      const s = JSON.parse(sessionStorage.getItem('spot') || 'null');
+      if (!s) return;
+      const el = parts()[s.i];
+      scrollTo(0, el ? el.offsetTop + s.f * el.offsetHeight : s.y);
+    } catch (e) {}
+  }));
+})();
+</script>
+<script>
+  // background color follows each section's data-bg
+  (function () {
+    const pageBg = document.createElement('div');
+    pageBg.className = 'page-bg'; pageBg.dataset.generated = '';
+    document.body.prepend(pageBg);
+    const watch = new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting) pageBg.style.backgroundColor = e.target.dataset.bg;
+    }), { rootMargin: '-50% 0px -50% 0px' });
+    document.querySelectorAll('[data-bg]').forEach(s => watch.observe(s));
+  })();
+</script>
+<script>
+  // closing: pinned, one block at a time, segmented progress bar
+  (function () {
+    const CLOSING_STEP    = 300;   // vh of scrolling per block
+    const CLOSING_WORD_MS = 70;
+    document.querySelectorAll('.closing').forEach(sec => {
+      const blocks = [...sec.querySelectorAll('.closing-block')];
+      if (!blocks.length) return;
+      const stage = document.createElement('div');
+      stage.className = 'closing-stage';
+      sec.prepend(stage);
+      blocks.forEach(b => { stage.appendChild(b); window.splitWords(b, CLOSING_WORD_MS); });
+      sec.style.height = `calc(100vh + ${blocks.length * CLOSING_STEP}vh)`;
+
+      const stepPx = () => innerHeight * CLOSING_STEP / 100;
+      const bar = document.createElement('nav');
+      bar.className = 'progress light'; bar.dataset.generated = '';
+      bar.innerHTML = '<div class="segments"></div>';
+      document.body.appendChild(bar);
+      const segs = blocks.map((b, i) => {
+        const t = document.createElement('button');
+        t.className = 'seg'; t.innerHTML = '<span class="fill"></span>';
+        t.setAttribute('aria-label', 'Go to part ' + (i + 1));
+        t.onclick = () => scrollTo({ top: sec.offsetTop + i * stepPx() + 2, behavior: 'smooth' });
+        bar.querySelector('.segments').appendChild(t);
+        return t;
+      });
+
+      let shown = null;
+      function update() {
+        const r = sec.getBoundingClientRect();
+        const y = -r.top / stepPx();
+        const i = r.top > innerHeight * 0.3 ? -1 : Math.min(blocks.length - 1, Math.max(0, Math.floor(y)));
+        bar.classList.toggle('on', r.top <= innerHeight * 0.3 && r.bottom > innerHeight * 0.5);
+        segs.forEach((t, n) => {
+          t.firstChild.style.width = Math.min(100, Math.max(0, (y - n) * 100)) + '%';
+          t.classList.toggle('current', n === i);
+        });
+        if (i === shown) return;
+        shown = i;
+        blocks.forEach((b, n) => b.classList.toggle('in', n === i));
+      }
+      addEventListener('scroll', update, { passive: true });
+      addEventListener('resize', update);
+      update();
+    });
+  })();
+</script>
+<script src="editor.js"></script>
+</body>
+</html>
